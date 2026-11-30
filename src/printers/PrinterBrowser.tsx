@@ -37,6 +37,7 @@ import './browse.css'
 
 type Props = {
   selected: string | null
+  returnJob: string | null
   onSelect: (code: string | null) => void
   studentTotal: number
   onStudentTotal: (total: number) => void
@@ -194,6 +195,7 @@ function SiteCard({
 
 export default function PrinterBrowser({
   selected,
+  returnJob,
   onSelect,
   filters,
   onFilters,
@@ -272,6 +274,12 @@ export default function PrinterBrowser({
   }
   return (
     <section className="pb-page" aria-labelledby="pb-title">
+      {returnJob && <div className="pb-job-return">
+        <a className="job-back" href={'#jobs/' + returnJob}>
+          <ArrowLeft size={17} aria-hidden="true" />{t('Back to job {id}', { id: returnJob })}
+        </a>
+        <p>{t('These locations are for reference. Printer availability and compatibility are unverified.')}</p>
+      </div>}
       <header className="pb-header">
         <div>
           <p className="pa-eyebrow">{t("Campus directory")}</p>
@@ -357,6 +365,8 @@ export default function PrinterBrowser({
         </div>
       </section>
       <div className="pb-statusline">
+        <strong className="pb-source-badge">{simulated ? t('Simulated students')
+          : status.byId.size ? t('Campus listings and operator readings') : t('Campus listings')}</strong>
         <span role="status" aria-live="polite">
           {plural(filtered.length, 'listing')}{t(" in")}{' '}
           {plural(groups.length, 'building')}

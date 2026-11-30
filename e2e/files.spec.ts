@@ -27,7 +27,7 @@ test('sample slides, uploaded PDF, JPEG and PNG show distinct source previews', 
   await expect(
     page.getByRole('heading', { name: 'slides_16x9.pdf' }),
   ).toBeVisible()
-  await expect(page.getByText(/4 source pages/)).toBeVisible()
+  await expect(page.locator(".pa-filebar").getByText(/4 source pages/)).toBeVisible()
   await preview.getByRole('button', { name: 'Original', exact: true }).click()
   const slide = preview.getByRole('img', {
     name: 'Original page 1 of slides_16x9.pdf',
@@ -48,7 +48,7 @@ test('sample slides, uploaded PDF, JPEG and PNG show distinct source previews', 
   await expect(
     page.getByRole('heading', { name: 'group_report.pdf' }),
   ).toBeVisible()
-  await expect(page.getByText(/3 source pages/)).toBeVisible()
+  await expect(page.locator(".pa-filebar").getByText(/3 source pages/)).toBeVisible()
   await expect(
     preview.getByRole('img', { name: 'Document page 1' }),
   ).toBeVisible()
@@ -155,5 +155,5 @@ test('invalid files show actionable errors and another choice recovers within th
   await expect(
     page.getByRole('heading', { name: 'lecture_notes.pdf' }),
   ).toBeVisible()
-  await expect(page.getByText(/2 source pages/)).toBeVisible()
+  await expect(page.locator(".pa-filebar").getByText(/2 source pages/)).toBeVisible()
 })

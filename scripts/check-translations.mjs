@@ -5,7 +5,7 @@ import { join } from 'node:path'
 const parse = file => ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
 const walk = (node, visit) => { visit(node); ts.forEachChild(node, child => walk(child, visit)) }
 const keys = new Set()
-for (const file of ['messages', 'validation', 'directory']) {
+for (const file of ['messages', 'validation', 'directory', 'study']) {
   walk(parse(`src/i18n/${file}.ts`), node => {
     if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name)) keys.add(node.name.text)
   })

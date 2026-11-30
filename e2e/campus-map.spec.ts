@@ -59,7 +59,7 @@ test('map badges and heat follow the simulated campus total', async ({ page }) =
   const badges = () => map.locator('.cm-pin > span').evaluateAll(
     els => els.reduce((sum, el) => sum + Number(el.textContent), 0),
   )
-  await expect(map.getByText('Student density')).toBeVisible()
+  await expect(map.getByText('Simulated student density')).toBeVisible()
   let previousHeat = 0
   for (const total of [0, 1, 100]) {
     await input.fill(String(total))

@@ -145,18 +145,13 @@ export function computeLayout(settings: Settings, pageCount: number): Layout {
   const [cols, rows] = portrait ? [a, b] : [b, a]
   const { pages, error } = selectPages(settings, pageCount)
   const double = settings.duplex !== 'simplex'
-  const edge = double
-    ? (settings.duplex === 'long') === portrait
-      ? 'left'
-      : 'top'
-    : null
   const layout: Layout = {
     error,
     pages,
     sheets: [],
     cols,
     rows,
-    bindingEdge: edge,
+    bindingEdge: bindingEdge(settings),
     sheetWidthMm: portrait ? short : long,
     sheetHeightMm: portrait ? long : short,
     sheetsPerCopy: 0,
@@ -197,6 +192,16 @@ export function computeLayout(settings: Settings, pageCount: number): Layout {
     ? layout.sheetsPerCopy * 2 - layout.printedSides
     : 0
   return layout
+}
+
+export function bindingEdge({ duplex, orientation }: Pick<Settings, 'duplex' | 'orientation'>): Layout['bindingEdge'] {
+  if (duplex === 'simplex') return null
+  return (duplex === 'long') === (orientation === 'portrait') ? 'left' : 'top'
+}
+
+export function bindingHint(edge: Layout['bindingEdge']) {
+  if (edge === null) return 'Prints on the front of each sheet only.'
+  return edge === 'left' ? 'Flip along the left or right edge.' : 'Flip along the top or bottom edge.'
 }
 
 export function bindingSide(

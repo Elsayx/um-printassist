@@ -358,3 +358,14 @@
     padding-inline: 15px;
   }
 }
+.pv-paper-view { width: 100%; min-width: 0; }
+.pv-paper-view .pv-paper { margin-inline: auto; }
+.pv-paper-view-large { overflow: auto; max-height: min(65vh, 650px); padding: 4px; }
+.pv-paper-view-large:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.pv-options { display: flex; flex-wrap: wrap; padding-inline: 16px; gap: 4px 16px; }
+.pv-options label { display: inline-flex; align-items: center; min-height: 44px; gap: 8px; font-size: 0.875rem; }
+.pv-options input { width: 18px; height: 18px; accent-color: var(--green, #1b6151); }
+.pv-output .pv-face-pages { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; color: var(--ink); }
+.pv-binding-left, .pv-binding-right { background: none; border-left: 3px dashed #1755b4; }
+.pv-binding-top, .pv-binding-bottom { background: none; border-top: 3px dashed #1755b4; }
+.pv-legend .pv-binding-key { background: none; border-top: 3px dashed #1755b4; }

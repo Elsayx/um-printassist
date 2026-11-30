@@ -6,6 +6,8 @@
   "scripts": {
     "predev": "node scripts/prepare-pdf-assets.mjs",
     "dev": "vite --host 0.0.0.0",
+    "predev:facilitator": "node scripts/prepare-pdf-assets.mjs",
+    "dev:facilitator": "vite --mode facilitator --host 127.0.0.1",
     "prebuild": "node scripts/prepare-pdf-assets.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",

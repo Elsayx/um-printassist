@@ -1,0 +1,7 @@
+.pa-study-reset p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 8px 0 13px;
+}
+.pa-study-scenario { margin-top: 16px; }

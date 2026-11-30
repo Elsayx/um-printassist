@@ -14,7 +14,6 @@ import {
   ArrowUpRight,
   ArrowRight,
   BookOpen,
-  Check,
   ChevronRight,
   CircleHelp,
   FileImage,
@@ -29,29 +28,26 @@ import {
   LoaderCircle,
   PanelsTopLeft,
   Printer,
-  RotateCcw,
   ShieldCheck,
   Upload,
   Languages,
 } from 'lucide-react'
-import SettingsPanel, {
-  duplexLabels,
-  orderLabels,
-  scaleLabels,
-  type Update,
-} from './SettingsPanel'
+import SettingsPanel, { type Update } from './SettingsPanel'
 import Dialog from './Dialog'
 import Preview from './print/Preview'
 import {
   computeLayout,
-  contentSize,
+  bindingHint,
   defaultSettings,
-  marginMm,
   type Settings,
 } from './print/layout'
 import type { SourceDocument } from './files/documents'
-import Jobs from './jobs/Jobs'
+import Jobs, { JobStatusHelp } from './jobs/Jobs'
+import { matchingJobs, type Outcome } from './jobs/model'
+import { outputPerCopy, printSnapshot, settingRows } from './print/snapshot'
+import { outputWarnings } from './print/warnings'
 import { useJobs } from './jobs/useJobs'
+import { facilitatorMode } from './facilitatorMode'
 
 import { initialFilters } from './printers/browse'
 const PrinterBrowser = lazy(() => import('./printers/PrinterBrowser'))
@@ -84,8 +80,7 @@ const samples = [
     details: 'Single image · PNG',
   },
 ]
-type Outcome = 'confirmed' | 'pending' | 'unconfirmed' | 'failed'
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+const StudyControls = facilitatorMode ? lazy(() => import('./StudyControls')) : null
 function currentView() {
   const hash = window.location.hash.slice(1)
   if (hash === 'printers' || hash.startsWith('printers/'))
@@ -103,6 +98,9 @@ export default function App() {
   const [dialog, setDialog] = useState<
     'files' | 'review' | 'help' | 'study' | null
   >(null)
+  const [helpSection, setHelpSection] = useState<'start' | 'status'>('start')
+  const [printerReturn, setPrinterReturn] = useState<string | null>(null)
+  const [duplicateId, setDuplicateId] = useState<string>()
   const [doc, setDoc] = useState<SourceDocument | null>(null)
   const [settings, setSettings] = useState<Settings>({ ...defaultSettings })
   const [copiesError, setCopiesError] = useState(false)
@@ -208,43 +206,23 @@ export default function App() {
   const invalid = Boolean(
     loading || !doc || layout.error || copiesError || error,
   )
-  const warnings = [...(doc?.warnings || [])]
-  if (doc?.pixelSize && !layout.error) {
-    const cellWidth = (layout.sheetWidthMm - 2 * marginMm) / layout.cols
-    const printedWidth =
-      (cellWidth *
-        contentSize(doc.pages[0], layout, settings.scale).widthPercent) /
-      100
-    const ppi = Math.round((doc.pixelSize.width * 25.4) / printedWidth)
-    warnings.push(
-      'Effective image resolution: ' +
-        ppi +
-        ' pixels per inch at this size.' +
-        (ppi < 150 ? ' Fine detail may look soft.' : ''),
-    )
+  const warnings = doc ? outputWarnings(doc, layout, settings) : []
+  const totalLabel = countLabel(layout.totalSheets, 'physical sheet')
+  const snapshot = doc && !invalid ? printSnapshot(doc.source, settings, layout) : null
+  const duplicate = snapshot ? matchingJobs(jobStore.jobs, snapshot).duplicate : undefined
+  const earlier = duplicateId ?? duplicate?.id
+  const summary = snapshot ? settingRows(snapshot, settings.rangeMode === 'all'
+    ? t('All pages') : settings.rangeMode === 'current'
+      ? t('Page {current}', { current: settings.currentPage }) : undefined) : []
+  function focusInvalidSetting() {
+    setMobilePanel('settings')
+    requestAnimationFrame(() => {
+      const field = document.querySelector<HTMLElement>('.pa-settings [aria-invalid="true"]')
+      const details = field?.closest('details')
+      if (details) details.open = true
+      field?.focus()
+    })
   }
-  const total = layout.totalSheets
-  const totalLabel = total + ' physical ' + (total === 1 ? 'sheet' : 'sheets')
-  const pageText =
-    settings.rangeMode === 'all'
-      ? 'All pages'
-      : settings.rangeMode === 'current'
-        ? 'Page ' + settings.currentPage
-        : layout.pages.join(', ')
-  const summary: string[][] = [
-    ['Paper', settings.paper === 'Letter' ? 'US Letter' : settings.paper],
-    ['Orientation', cap(settings.orientation)],
-    ['Color', settings.color === 'color' ? 'Color' : 'Black & white'],
-    ['Print sides', duplexLabels[settings.duplex]],
-    ['Pages per printed side', String(settings.nup)],
-    [
-      'Page order',
-      settings.nup === 1 ? 'Single page' : orderLabels[settings.order],
-    ],
-    ['Source pages', pageText],
-    ['Scaling', scaleLabels[settings.scale]],
-    ['Copies', String(settings.copies)],
-  ]
   function openDialog(
     name: Exclude<typeof dialog, null>,
     event: MouseEvent<HTMLButtonElement>,
@@ -255,23 +233,25 @@ export default function App() {
   const review = (event: MouseEvent<HTMLButtonElement>) => {
     if (!invalid) {
       lastSubmitted.current = false
+      setDuplicateId(undefined)
       openDialog('review', event)
     }
   }
-  function submit() {
-    if (!doc || invalid || lastSubmitted.current) return
+  function submit(allowDuplicateOf?: string) {
+    if (!doc || !snapshot || lastSubmitted.current) return
+    const result = jobStore.submit(doc.name, snapshot, outcome, allowDuplicateOf)
+    if (result.duplicate) {
+      setDuplicateId(result.duplicate)
+      return
+    }
     lastSubmitted.current = true
-    const id = jobStore.submit(
-      doc.name,
-      summary.map(([k, v]) => k + ': ' + v).join(' · ') + ' · ' + totalLabel,
-      outcome,
-    )
     setDialog(null)
-    navigate('jobs', id)
+    navigate('jobs', result.id)
   }
   function reset() {
     jobStore.reset()
     setStudentTotal(0)
+    setPrinterReturn(null)
     setBrowseFilters({ ...initialFilters })
     setOutcome('confirmed')
     setDialog(null)
@@ -327,6 +307,7 @@ export default function App() {
               <ListOrdered size={17} />{t("Print jobs")}</a>
             <a
               href="#printers"
+              onClick={() => setPrinterReturn(null)}
               aria-current={route.tab === 'printers' ? 'page' : undefined}
             >
               <MapPin size={17} />{t("Find printers")}</a>
@@ -345,7 +326,10 @@ export default function App() {
               className="pa-icon-button"
               aria-label={t("Help")}
               title={t("Help")}
-              onClick={(e) => openDialog('help', e)}
+              onClick={(e) => {
+                setHelpSection(route.tab === 'jobs' ? 'status' : 'start')
+                openDialog('help', e)
+              }}
             >
               <CircleHelp size={21} />
               <span>{t("Help")}</span>
@@ -381,7 +365,7 @@ export default function App() {
                 <h2>
                   {loading
                     ? t('Opening document…')
-                    : doc?.name || 'Choose a document'}
+                    : doc?.name || t('Choose a document')}
                 </h2>
                 <p>
                   {loading ? (
@@ -436,12 +420,8 @@ export default function App() {
                   <div className="pa-total">
                     <div>
                       <span className="pa-small-label">{t("Estimated output")}</span>
-                      <strong>{invalid ? t('Check settings') : t(totalLabel)}</strong>
-                      {!invalid && (
-                        <p>
-                          {t('{sides} per copy · {copies}', { sides: countLabel(layout.printedSides, 'printed side'), copies: countLabel(settings.copies, 'copy') })}
-                        </p>
-                      )}
+                      <strong>{invalid ? t('Check settings') : totalLabel}</strong>
+                      {!invalid && <p>{outputPerCopy(layout)} · {countLabel(settings.copies, 'copy')}</p>}
                     </div>
                     <button
                       className="pa-primary"
@@ -450,22 +430,20 @@ export default function App() {
                     >{t("Review job")}<ArrowRight size={17} />
                     </button>
                   </div>
-                  {invalid && (
-                    <p className="pa-review-hint" role="status">{t("Correct the highlighted settings to review this job.")}</p>
+                  {(copiesError || layout.error) && (
+                    <p className="pa-review-hint">
+                      {t(layout.error)}{' '}
+                      <button type="button" className="pa-small-link" onClick={focusInvalidSetting}>{t('Go to setting')}</button>
+                    </p>
                   )}
                   <Preview
                     key={loadCount}
                     doc={doc}
                     settings={settings}
                     layout={layout}
+                    warnings={warnings}
                     onCurrentPage={(n) => update('currentPage', n)}
                   />
-                  {warnings.map((w) => (
-                    <div className="pa-soft-note" key={w}>
-                      <Info size={16} />
-                      <span>{t(w)}</span>
-                    </div>
-                  ))}
                   <p className="pa-no-printer">
                     <ShieldCheck size={15} />{t("Simulated print job. No file is sent to a printer.")}</p>
                 </div>
@@ -484,6 +462,7 @@ export default function App() {
             }
           >
             <PrinterBrowser
+              returnJob={printerReturn}
               studentTotal={studentTotal}
               onStudentTotal={setStudentTotal}
               filters={browseFilters}
@@ -500,24 +479,37 @@ export default function App() {
             onCheck={jobStore.check}
             onRetry={jobStore.retry}
             onWorkspace={() => navigate('workspace')}
+            onPrinters={id => {
+              setPrinterReturn(id)
+              setBrowseFilters({ ...initialFilters, method: 'quota' })
+              navigate('printers')
+            }}
+            onHelp={() => {
+              setHelpSection('status')
+              setDialog('help')
+            }}
           />
         )}
       </main>
       <footer className="pa-footer">
         <span>
           <Printer size={14} />{t("UM PrintAssist · Course prototype")}</span>
-        <button onClick={(e) => openDialog('study', e)}>{t("Study controls")}</button>
+        {facilitatorMode && route.tab === 'workspace' && (
+          <button onClick={e => openDialog('study', e)}>{t('Study controls')}</button>
+        )}
       </footer>
       {route.tab === 'workspace' && doc && !loading && (
         <div className="pa-mobile-review">
           <div>
-            <span>{invalid ? t('Check settings') : t(totalLabel)}</span>
+            <span>{invalid ? t('Check settings') : totalLabel}</span>
             <button
               className="pa-mobile-jump"
               onClick={() => {
-                setMobilePanel(
-                  mobilePanel === 'settings' ? 'preview' : 'settings',
-                )
+                if (copiesError || layout.error) {
+                  focusInvalidSetting()
+                  return
+                }
+                setMobilePanel(mobilePanel === 'settings' ? 'preview' : 'settings')
                 requestAnimationFrame(() =>
                   document
                     .querySelector('.pa-mobile-switch')
@@ -525,7 +517,7 @@ export default function App() {
                 )
               }}
             >
-              {mobilePanel === 'settings' ? t('See preview') : t('Edit settings')}
+              {mobilePanel === 'settings' && !copiesError && !layout.error ? t('See preview') : t('Edit settings')}
             </button>
           </div>
           <button onClick={review} disabled={invalid} className="pa-primary">{t("Review job")}<ArrowRight size={16} />
@@ -602,16 +594,18 @@ export default function App() {
             <div className="pa-review-count">
               <Layers size={22} />
               <div>
-                <b>{t(totalLabel)}</b>
+                <b>{totalLabel}</b>
                 <small>
-                  {t('{sheets} and {sides} per copy', { sheets: countLabel(layout.sheetsPerCopy, 'sheet'), sides: countLabel(layout.printedSides, 'printed side') })}</small>
+                  {outputPerCopy(layout)} · {countLabel(settings.copies, 'copy')}
+                </small>
+                <small>{countLabel(layout.pages.length, 'source page')} · {countLabel(layout.totalPrintedSides, 'printed side')}</small>
               </div>
             </div>
             <dl className="pa-review-list">
               {summary.map(([k, v]) => (
                 <div key={k}>
-                  <dt>{t(k)}</dt>
-                  <dd>{t(v)}</dd>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
                 </div>
               ))}
             </dl>
@@ -620,18 +614,27 @@ export default function App() {
               <div>
                 <b>{t("What is still unverified?")}</b>
                 <p>{t("The preview uses a simulated 6 mm margin. Actual printer margins, duplex alignment, color and cost are unverified.")}</p>
-                {settings.scale === 'actual' && (
-                  <p>{t("Actual size can crop content outside its cell.")}</p>
-                )}
+                {layout.bindingEdge && <p>{t(bindingHint(layout.bindingEdge))}</p>}
                 {warnings.map((w) => (
                   <p key={w}>{t(w)}</p>
                 ))}
               </div>
             </div>
+            {earlier && <div className="pa-warning">
+              <Info size={18} aria-hidden="true" />
+              <div>
+                <b>{t('An earlier job has no confirmed receipt')}</b>
+                <p>{t('This document and these settings match {id}. Check that job first to avoid making an extra copy.', { id: earlier })}</p>
+              </div>
+            </div>}
             <div className="pa-dialog-actions">
-              <button className="pa-secondary" onClick={close}>{t("Edit settings")}</button>
-              <button className="pa-primary" onClick={submit}>{t("Submit simulated job")}<ArrowRight size={16} />
-              </button>
+              <button className="pa-secondary" onClick={close}>{t('Edit settings')}</button>
+              {earlier ? <>
+                <button className="pa-secondary" onClick={() => submit(earlier)}>{t('Create another simulated job')}</button>
+                <button className="pa-primary" onClick={() => navigate('jobs', earlier)}>{t('View earlier job')}</button>
+              </> : <button className="pa-primary" onClick={() => submit()}>
+                {t('Submit simulated job')}<ArrowRight size={16} />
+              </button>}
             </div>
           </div>
         </Dialog>
@@ -639,53 +642,44 @@ export default function App() {
       {dialog === 'help' && (
         <Dialog title={t("PrintAssist help")} close={close}>
           <div className="pa-dialog-body pa-help">
-            <HelpGuide />
-            <h3>
-              <FileStack size={19} />{t("Check your output")}</h3>
-            <p>{t("Use Physical sheet to inspect each front and back. The numbers identify source pages. Open Original to inspect a page at its source dimensions.")}</p>
-            <h3>
-              <ListOrdered size={19} />{t("Find a submitted job")}</h3>
-            <p>{t("Open Print jobs and match the file name and job ID. If receipt is unconfirmed, check again before making another submission.")}</p>
-            <h3>
-              <BookOpen size={19} />{t("Printing on campus")}</h3>
-            <p>{t("UM Follow-You Printing holds jobs for release at a printer. This simulator cannot check that queue or release a job.")}</p>
-            <a
-              href="https://icto.um.edu.mo/printing/follow-you-student-printing/"
-              target="_blank"
-              rel="noreferrer"
-            >{t("ICTO student printing guide ")}<ArrowUpRight size={15} />
-            </a>
+            <details open={helpSection === 'start'}>
+              <summary>{t('Getting started')}</summary>
+              <HelpGuide />
+            </details>
+            <details>
+              <summary><FileStack size={18} aria-hidden="true" />{t('Check your output')}</summary>
+              <p>{t('Use Physical sheet to inspect each front and back. The numbers identify source pages. Open Original to inspect a page at its source dimensions.')}</p>
+            </details>
+            <details open={helpSection === 'status'}>
+              <summary><ListOrdered size={18} aria-hidden="true" />{t('Job status and icons')}</summary>
+              <JobStatusHelp />
+            </details>
+            <details>
+              <summary>{t('Troubleshooting')}</summary>
+              <p>{t('Open Print jobs and match the file name and job ID. If receipt is unconfirmed, check again before making another submission.')}</p>
+              <p>{t('If a file will not open, export it as a PDF or choose another file.')}</p>
+            </details>
+            <details open={helpSection === 'status'}>
+              <summary><BookOpen size={18} aria-hidden="true" />{t('Printing on campus')}</summary>
+              <p>{t('UM Follow-You Printing holds jobs for release at a printer. This simulator cannot check that queue or release a job.')}</p>
+              <a href="https://icto.um.edu.mo/printing/follow-you-student-printing/" target="_blank" rel="noreferrer">
+                {t('ICTO student printing guide ')}<ArrowUpRight size={15} aria-hidden="true" />
+              </a>
+            </details>
           </div>
         </Dialog>
       )}
-      {dialog === 'study' && (
-        <Dialog title={t("Study controls")} close={close}>
-          <div className="pa-dialog-body">
-            <p className="pa-intro">{t("Facilitator controls for this browser session.")}</p>
-            <label className="pa-field">
-              <span>{t("Outcome for new simulated jobs")}</span>
-              <select
-                value={outcome}
-                onChange={(e) => setOutcome(e.target.value as Outcome)}
-              >
-                <option value="confirmed">{t("Confirmed received (standard task)")}</option>
-                <option value="unconfirmed">{t("Unconfirmed")}</option>
-                <option value="pending">{t("Pending")}</option>
-                <option value="failed">{t("Known failure")}</option>
-              </select>
-            </label>
-            <div className="pa-study-reset">
-              <h3>{t("Reset for a participant")}</h3>
-              <p>{t("Clears this session’s jobs and settings and restores the handout and the interrupted lecture-notes job.")}</p>
-              <button className="pa-secondary" onClick={reset}>
-                <RotateCcw size={16} />{t("Reset scenario")}</button>
-            </div>
-            <div className="pa-dialog-actions">
-              <button className="pa-primary" onClick={close}>
-                <Check size={16} />{t("Done")}</button>
-            </div>
-          </div>
-        </Dialog>
+      {StudyControls && route.tab === 'workspace' && dialog === 'study' && (
+        <Suspense fallback={null}>
+          <StudyControls
+            outcome={outcome}
+            setOutcome={setOutcome}
+            scenario={jobStore.jobs.find(job => job.id === 'DEMO-1042')?.scenario ?? 'standard'}
+            setScenario={jobStore.setScenario}
+            reset={reset}
+            close={close}
+          />
+        </Suspense>
       )}
     </div>
   )

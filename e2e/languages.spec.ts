@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { checkJob, resolveJobs, scenarioJob, seedJobs, type Scenario } from '../src/jobs/model'
 
 const locales = [
   { code: 'en', workspace: 'Print workspace', help: 'Help', guide: 'From document to print job', paper: 'Paper size', review: 'Review job', range: 'Page range' },
@@ -77,3 +78,42 @@ test('printer search accepts translated building names and keeps original room c
   await page.locator('.pb-buildings').getByRole('button', { name: /E6.*Edifício Central de Ensino/ }).click()
   await expect(page.getByRole('button', { name: /sala G111i/ }).first()).toBeVisible()
 })
+
+for (const locale of locales) {
+  test(locale.code + ': each job outcome and local help reflow and pass automated checks', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto('./#jobs/DEMO-1042')
+    await page.getByLabel(selector).selectOption(locale.code)
+    const states: [Scenario, number, string][] = [
+      ['standard', 1, 'unconfirmed'], ['awaiting', 0, 'pending'], ['unknown', 0, 'confirmed'],
+      ['processing', 1, 'processing'], ['processing', 2, 'ready'], ['rejected', 1, 'failed'],
+    ]
+    async function audit() {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+      expect(violations.map(violation => violation.id)).toEqual([])
+    }
+    for (const [scenario, checks, state] of states) {
+      const fixture = scenarioJob(scenario)
+      let jobs = [fixture, seedJobs()[1]]
+      for (let check = 0; check < checks; check++) {
+        const now = fixture.eventAt + check * 1000
+        jobs = resolveJobs(checkJob(jobs, fixture.id, now), now + 1000)
+      }
+      // Audit previously recorded evidence without activating facilitator scenarios.
+      const records = jobs.map(job => ({ ...job, scenario: 'standard' }))
+      await page.evaluate(saved => sessionStorage.setItem('um-printassist.jobs.v1', JSON.stringify(saved)), records)
+      await page.reload()
+      await expect(page.locator('.job-statebox')).toHaveClass(new RegExp('job-tone-' + state))
+      if (locale.code !== 'en') {
+        await expect(page.locator('.job-card-body')).not.toContainText('Queue readiness')
+        await expect(page.locator('.job-evidence-note')).not.toContainText('Job evidence is simulated')
+      }
+      await audit()
+    }
+    await page.getByRole('button', { name: locale.help, exact: true }).click()
+    await expect(page.getByRole('dialog').locator('.job-status-legend li')).toHaveCount(6)
+    await audit()
+  })
+}

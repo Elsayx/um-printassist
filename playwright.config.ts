@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test'
 const baseURL = process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:4173'
+const facilitatorBaseURL = process.env.PLAYWRIGHT_FACILITATOR_BASE_URL || 'http://127.0.0.1:4174/'
 const browserName = (process.env.PLAYWRIGHT_BROWSER || 'chromium') as
   | 'chromium'
   | 'webkit'
@@ -15,11 +16,16 @@ export default defineConfig({
     launchOptions: { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH },
     screenshot: 'only-on-failure',
   },
-  webServer: process.env.PLAYWRIGHT_BASE_URL
-    ? undefined
-    : {
-        command: 'npm run dev -- --port 4173 --strictPort',
-        url: baseURL,
-        reuseExistingServer: !process.env.CI,
-      },
+  webServer: [
+    ...(!process.env.PLAYWRIGHT_BASE_URL ? [{
+      command: 'npm run dev -- --port 4173 --strictPort',
+      url: baseURL,
+      reuseExistingServer: !process.env.CI,
+    }] : []),
+    ...(!process.env.PLAYWRIGHT_FACILITATOR_BASE_URL ? [{
+      command: 'npm run dev:facilitator -- --port 4174 --strictPort',
+      url: facilitatorBaseURL,
+      reuseExistingServer: !process.env.CI,
+    }] : []),
+  ],
 })

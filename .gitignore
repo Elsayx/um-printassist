@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-facilitator/
 public/pdfjs-assets/
 playwright-report/
 test-results/

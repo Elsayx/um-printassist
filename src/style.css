@@ -833,12 +833,6 @@ summary svg {
   margin-top: 0;
 }
 .pa-help p,
-.pa-study-reset p {
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--muted);
-  margin: 8px 0 13px;
-}
 .pa-help a {
   display: inline-flex;
   align-items: center;
@@ -1030,7 +1024,7 @@ summary svg {
     margin-top: 20px;
   }
   html {
-    scroll-padding-bottom: 78px;
+    scroll-padding-bottom: 105px;
   }
 }
 @media (max-width: 390px) {

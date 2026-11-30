@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
-import { Layers3, Maximize, Minus, Plus } from 'lucide-react'
+import { Check, Layers3, Maximize, Minus, Plus } from 'lucide-react'
 import './map.css'
 
 export interface CampusBuilding {
@@ -77,10 +77,8 @@ function layoutMarkers(
     )
       continue
     const value = mapValue(group, simulated)
-    const width = Math.max(
-      58,
-      26 + (group.building.length + String(value).length) * 7.5,
-    )
+    const width = Math.max(58, 26 + (group.building.length + String(value).length) * 7.5)
+      + (group.building === selected ? 16 : 0)
     const gaps = [
       0,
       -width * 0.55,
@@ -165,11 +163,11 @@ function drawHeat(
   }
   const image = ctx.createImageData(width, height)
   const colors = [
-    [58, 171, 155],
-    [119, 195, 137],
-    [241, 206, 88],
-    [245, 146, 62],
-    [211, 78, 44],
+    [225, 241, 247],
+    [159, 208, 225],
+    [80, 163, 197],
+    [30, 111, 157],
+    [15, 61, 102],
   ]
   const maxStudentIntensity = Math.log1p(100)
   for (let i = 0; i < field.length; i++) {
@@ -183,7 +181,7 @@ function drawHeat(
     for (let c = 0; c < 3; c++)
       image.data[i * 4 + c] =
         colors[lo][c] + (colors[hi][c] - colors[lo][c]) * (step - lo)
-    image.data[i * 4 + 3] = 190 * Math.pow(t, 0.55)
+    image.data[i * 4 + 3] = 235 * Math.pow(t, 0.48)
   }
   ctx.putImageData(image, 0, 0)
 }
@@ -445,6 +443,7 @@ export default function CampusMap({
           >
             <span className="cm-pin">
               <strong>{m.group.building}</strong>
+              {m.group.building === selected && <Check size={12} aria-hidden="true" />}
               <span>{m.value}</span>
             </span>
           </button>
@@ -494,11 +493,12 @@ export default function CampusMap({
         >{t("© OpenStreetMap contributors")}</a>
       </div>
       <div className="cm-key">
-        <strong>{simulated ? t('Student density') : t('Listing density')}</strong>
-        {simulated && <span>1</span>}
+        <strong>{simulated ? t('Simulated student density') : t('Campus listing density')}</strong>
+        <span>{t('Low')}</span>
         <span className="cm-ramp" aria-hidden="true" />
-        <span>{simulated ? t('100 students') : t('Low to high')}</span>
-        {simulated && <span>{t("0 = no heat")}</span>}
+        <span>{t('High')}</span>
+        <span>{simulated ? t('Counts show simulated students') : t('Counts show printer listings')}</span>
+        {simulated && <span>{t('0 = no heat')}</span>}
         {!heat && <small>{t("Layer hidden")}</small>}
       </div>
     </section>

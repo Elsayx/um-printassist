@@ -1,6 +1,7 @@
 import { t } from './i18n'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
+  Check,
   ChevronDown,
   GalleryHorizontalEnd,
   Minus,
@@ -9,23 +10,9 @@ import {
   RectangleVertical,
   SlidersHorizontal,
 } from 'lucide-react'
-import type { Settings } from './print/layout'
+import { bindingEdge, bindingHint, type Settings } from './print/layout'
+import { duplexLabels, orderLabels, scaleLabels } from './print/snapshot'
 
-export const orderLabels: Record<Settings['order'], string> = {
-  horizontal: 'Rows · left to right',
-  'horizontal-reverse': 'Rows · right to left',
-  vertical: 'Columns · top to bottom',
-  'vertical-reverse': 'Columns · top to bottom, right first',
-}
-export const duplexLabels: Record<Settings['duplex'], string> = {
-  simplex: 'One-sided',
-  long: 'Two-sided · long edge',
-  short: 'Two-sided · short edge',
-}
-export const scaleLabels = {
-  fit: 'Fit to printable area',
-  actual: 'Actual size',
-}
 export type Update = <K extends keyof Settings>(
   key: K,
   value: Settings[K],
@@ -67,6 +54,7 @@ function Segments<T extends string | number>({
             <span>
               {choice.icon && <i className="pa-choice-icon" aria-hidden="true">{choice.icon}</i>}
               {t(choice.label)}
+              {choice.value === value && <Check className="pa-choice-check" size={14} aria-hidden="true" />}
             </span>
           </label>
         ))}
@@ -168,11 +156,7 @@ export default function SettingsPanel({
           </select>
         </Field>
         <p className="pa-field-hint" id="duplex-hint">
-          {s.duplex === 'simplex'
-            ? t('Prints on the front of each sheet only.')
-            : s.duplex === 'long'
-              ? t('Turn each sheet along its long edge, like a book.')
-              : t('Turn each sheet along its short edge, like a notepad.')}
+          {t(bindingHint(bindingEdge(s)))}
         </p>
         <div className="pa-field">
           <label htmlFor="copies">{t("Copies")}</label>

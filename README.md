@@ -71,7 +71,11 @@ For a local Docker build, set the variable in `.env` and rebuild. For GitHub Pag
 | **T1 · Verify a printout (R2)** | Open the workspace with `lecture_handout_12p.pdf`. Select A4, Portrait, Black & white, Two-sided · long edge, and 4 pages per printed side. Leave all pages selected, horizontal reading order and one copy. Inspect both sheets, review, then submit. | 12 source pages → 3 printed sides → **2 physical sheets**. The first sheet has pages 1–4 on the front and 5–8 on the back. The second has 9–12 on the front and a blank back. The receipt identifies the job; the simulator cannot observe physical printing. |
 | **T2 · Check an interrupted submission (R3)** | Open **Print jobs**, find `lecture_notes.pdf` with ID `DEMO-1042`, use **Check again** and open **What should I do next?** | The recheck returns **Still unconfirmed**. The same ID and filename remain visible. Help explains how to verify receipt before resending. |
 
-For participant sessions, give the scenario from the group's study plan and keep this answer key with the facilitator. **Study controls → Reset scenario** restores the original jobs and deliberately mismatched starting settings. Facilitators can also choose pending, failed or unconfirmed as the outcome of subsequent submissions. Only a known failure offers a retry. Keep each participant in their own browser session.
+Run `npm run dev:facilitator` on the facilitator's computer. This command binds to loopback. Open **Study controls** at the bottom-right of the Workspace page. The dialog lets you set the outcome for subsequent submissions, choose the separate DEMO-1042 recheck scenario, or use **Reset scenario** to restore the starting handout and fixtures.
+
+Use the published prototype or serve the standard production build, with a fresh browser session for each participant. That bundle excludes the facilitator interface and uses the standard submission outcome. Facilitator runs use their own tab-scoped job storage. An explicit build with `--mode facilitator` writes to `dist-facilitator/`. Deploy the standard `dist/` output to GitHub Pages or Docker.
+
+Job details show service receipt, queue readiness, and whether release or printing was verified. Checks update the existing job after a short simulated delay. A definitive rejection permits another mock receipt attempt with the same job ID. If a file and its effective settings match an earlier uncertain job, Review offers that job first and requires an explicit choice to create another. New records store a document fingerprint and print settings in session storage. File contents stay in browser memory.
 
 ## What the prototype checks
 
@@ -91,7 +95,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-To run the same browser suite with WebKit or Firefox, install that browser via Playwright and set `PLAYWRIGHT_BROWSER` to `webkit` or `firefox`. Set `PLAYWRIGHT_BASE_URL` to test an already-running production server, for example `http://127.0.0.1:8080`. Tests cover sheet arithmetic and placement, binding, document validation, the two task flows, safe recovery, and automated accessibility checks.
+To run the same browser suite with WebKit or Firefox, install that browser via Playwright and set `PLAYWRIGHT_BROWSER` to `webkit` or `firefox`. Set `PLAYWRIGHT_BASE_URL` to test an already-running participant server, for example `http://127.0.0.1:8080`. Facilitator tests use a separate local server on port 4174 unless `PLAYWRIGHT_FACILITATOR_BASE_URL` is supplied. Tests cover sheet arithmetic and placement, binding, document validation, the two task flows, safe recovery, and automated accessibility checks.
 
 Browser tests use **one worker** by default to reduce memory use. On Windows,
 reuse installed Chrome without downloading another browser:

@@ -17,6 +17,7 @@ import {
   type Layout,
   type Settings,
 } from './layout'
+import { outputPerCopy } from './snapshot'
 import './preview.css'
 
 interface Props {
@@ -24,6 +25,7 @@ interface Props {
   settings: Settings
   layout: Layout
   onCurrentPage: (page: number) => void
+  warnings: string[]
 }
 
 const formatDimensions = (w: number, h: number) =>
@@ -35,10 +37,13 @@ export default function Preview({
   settings,
   layout,
   onCurrentPage,
+  warnings,
 }: Props) {
   const [mode, setMode] = useState<'sheet' | 'original'>('sheet')
   const [sheetIndex, setSheetIndex] = useState(0)
   const [face, setFace] = useState<'front' | 'back'>('front')
+  const [numbered, setNumbered] = useState(true)
+  const [large, setLarge] = useState(false)
   const sheetMode = mode === 'sheet'
   const safeIndex = Math.min(sheetIndex, Math.max(layout.sheets.length - 1, 0))
   const side = settings.duplex === 'simplex' ? 'front' : face
@@ -69,27 +74,6 @@ export default function Preview({
     if (settings.duplex === 'simplex') setFace('front')
   }, [settings.duplex])
 
-  const pages = layout.pages.map((n) => doc.pages[n - 1]).filter(Boolean)
-  const mixed = pages.some(
-    (p) =>
-      Math.abs(p.widthMm - pages[0].widthMm) > 0.25 ||
-      Math.abs(p.heightMm - pages[0].heightMm) > 0.25,
-  )
-  const crops = pages.some((p) => contentSize(p, layout, settings.scale).crops)
-  const shrinks =
-    mixed && pages.some((p) => contentSize(p, layout, settings.scale).reduced)
-  const imageBox =
-    doc.pixelSize && original
-      ? contentSize(original, layout, settings.scale)
-      : null
-  const imageWidthMm = imageBox
-    ? ((imageBox.widthPercent / 100) * (layout.sheetWidthMm - 2 * marginMm)) /
-      layout.cols
-    : 0
-  const imagePpi =
-    doc.pixelSize && imageWidthMm > 0
-      ? Math.round((25.4 * doc.pixelSize.width) / imageWidthMm)
-      : null
   const gridStyle: CSSProperties = {
     inset: `${(100 * marginMm) / layout.sheetHeightMm}% ${(100 * marginMm) / layout.sheetWidthMm}%`,
     gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`,
@@ -119,6 +103,13 @@ export default function Preview({
             <FileText size={15} aria-hidden="true" />{t("Original")}</button>
         </div>
       </div>
+      <div className="pv-options">
+        <label><input type="checkbox" checked={large} onChange={e => setLarge(e.target.checked)} />{t('Larger preview')}</label>
+        {sheetMode && <label>
+          <input type="checkbox" checked={numbered} onChange={e => setNumbered(e.target.checked)} />
+          {t('Show source page numbers')}
+        </label>}
+      </div>
       <div className="pv-workbench">
         <div className="pv-spec">
           <span>
@@ -139,72 +130,77 @@ export default function Preview({
         ) : (
           original && (
             <div
-              className="pv-paper"
-              style={{
-                width: `min(100%, ${326 * ratio}px)`,
-                aspectRatio: String(ratio),
-              }}
+              className={large ? 'pv-paper-view pv-paper-view-large' : 'pv-paper-view'}
+              tabIndex={large ? 0 : undefined}
+              role={large ? 'region' : undefined}
+              aria-label={large ? t('Enlarged preview. Scroll to inspect.') : undefined}
             >
-              {sheetMode ? (
-                <>
-                  <div
-                    className="pv-grid"
-                    style={gridStyle}
-                    data-testid="sheet-grid"
-                  >
-                    {cells.map((page, slot) => {
-                      if (page === null)
+              <div
+                className="pv-paper"
+                style={{
+                  width: large ? `${580 * ratio}px` : `min(100%, ${326 * ratio}px)`,
+                  aspectRatio: String(ratio),
+                }}
+              >
+                {sheetMode ? (
+                  <>
+                    <div
+                      className="pv-grid"
+                      style={gridStyle}
+                      data-testid="sheet-grid"
+                    >
+                      {cells.map((page, slot) => {
+                        if (page === null)
+                          return (
+                            <div
+                              key={slot}
+                              className="pv-tile"
+                              data-slot="blank"
+                            />
+                          )
+                        const p = doc.pages[page - 1]
+                        const size = contentSize(p, layout, settings.scale)
                         return (
                           <div
-                            key={slot}
-                            className="pv-tile"
-                            data-slot="blank"
-                          />
-                        )
-                      const p = doc.pages[page - 1]
-                      const size = contentSize(p, layout, settings.scale)
-                      return (
-                        <div
-                          className={
-                            'pv-tile' +
-                            (settings.nup > 1 ? ' pv-tile-divided' : '')
-                          }
-                          key={slot}
-                          data-source-page={page}
-                        >
-                          <img
-                            alt={t(`Document page ${page}`)}
-                            src={p.thumbnail}
                             className={
-                              settings.color === 'grayscale' ? 'pv-gray' : ''
+                              'pv-tile' +
+                              (settings.nup > 1 ? ' pv-tile-divided' : '')
                             }
-                            style={{
-                              width: `${size.widthPercent}%`,
-                              height: `${size.heightPercent}%`,
-                            }}
-                          />
-                          <span className="pv-page-number" aria-hidden="true">
-                            {page}
-                          </span>
-                        </div>
-                      )
-                    })}
-                  </div>
-                  {emptySide && <span className="pv-blank">{t("Blank back")}</span>}
-                  {edge && (
-                    <span
-                      className={'pv-binding pv-binding-' + edge}
-                      title={t(`Binding edge on this view: ${edge}`)}
-                    />
-                  )}
-                </>
-              ) : (
-                <img
-                  className="pv-original"
-                  src={original.thumbnail}
-                  alt={t(`Original page ${pageNumber} of ${doc.name}`)}
-                />
-              )}
+                            key={slot}
+                            data-source-page={page}
+                          >
+                            <img
+                              alt={t(`Document page ${page}`)}
+                              src={p.thumbnail}
+                              className={
+                                settings.color === 'grayscale' ? 'pv-gray' : ''
+                              }
+                              style={{
+                                width: `${size.widthPercent}%`,
+                                height: `${size.heightPercent}%`,
+                              }}
+                            />
+                            {numbered && <span className="pv-page-number" aria-hidden="true">{page}</span>}
+                          </div>
+                        )
+                      })}
+                    </div>
+                    {emptySide && <span className="pv-blank">{t("Blank back")}</span>}
+                    {edge && (
+                      <span
+                        className={'pv-binding pv-binding-' + edge}
+                        title={t(`Binding edge on this view: ${edge}`)}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <img
+                    className="pv-original"
+                    src={original.thumbnail}
+                    alt={t(`Original page ${pageNumber} of ${doc.name}`)}
+                  />
+                )}
+              </div>
             </div>
           )
         )}
@@ -259,46 +255,29 @@ export default function Preview({
       </div>
       {sheetMode && !layout.error ? (
         <>
-          <div className="pv-output" role="status">
+          <div className="pv-output" role="status" aria-atomic="true">
             <strong>{plural(layout.totalSheets, 'physical sheet')}</strong>
-            <span>
-              {plural(layout.totalPrintedSides, 'printed side')} ·{' '}
-              {settings.copies === 1 ? t('1 copy') : t(`${settings.copies} copies`)}
-            </span>
-            {settings.copies > 1 && (
-              <span>{t('{sheets} per copy', { sheets: plural(layout.sheetsPerCopy, 'sheet') })}</span>
-            )}
-            <span className="pv-sr">{t('Sheet {sheet}, {side}. {content}', { sheet: safeIndex + 1, side: t(side === 'front' ? 'Front' : 'Back'), content: emptySide ? t('Blank back') : t('Pages {pages}.', { pages: numericLabels }) })}</span>
+            <span>{plural(layout.totalPrintedSides, 'printed side')} · {plural(settings.copies, 'copy')}</span>
+            <span>{plural(layout.pages.length, 'source page')} · {outputPerCopy(layout)}</span>
+            <p className="pv-face-pages">
+              {emptySide
+                ? t('Sheet {sheet}, back · no source pages', { sheet: safeIndex + 1 })
+                : t('Sheet {sheet}, {side} · source pages {pages}', {
+                  sheet: safeIndex + 1, side: t(side === 'front' ? 'Front' : 'Back'), pages: numericLabels,
+                })}
+            </p>
           </div>
           <div className="pv-legend">
-            <p>
-              <span className="pv-key" aria-hidden="true">
-                1
-              </span>{t("Numbers label source pages in the preview.")}</p>
+            {numbered && <p>
+              <span className="pv-key" aria-hidden="true">1</span>{t('Numbers label source pages in the preview.')}
+            </p>}
             {settings.nup > 1 && <p>{t(orderDescriptions[settings.order])}.</p>}
-            {edge && (
-              <p>
-                <span className="pv-binding-key" aria-hidden="true" />{t('Flip at the {edge} edge of the front. Both sides are shown upright.', { edge: t(layout.bindingEdge) })}</p>
-            )}
+            {edge && <p>
+              <span className="pv-binding-key" aria-hidden="true" />
+              {t('Flip at the {edge} edge of the front. Both sides are shown upright.', { edge: t(layout.bindingEdge) })}
+            </p>}
             <p>{t('Dashed line shows a simulated {margin} mm margin. Actual printer output may vary.', { margin: marginMm })}</p>
-            {settings.color === 'grayscale' && (
-              <p>{t("Grayscale is approximate. Toner and printer settings can change the result.")}</p>
-            )}
-            {imagePpi !== null && (
-              <p>{t('Estimated image resolution at this size: {ppi} pixels per inch.', { ppi: imagePpi })}{imageWidthMm > original.widthMm + 0.1
-                  ? t(' Enlarging the image can soften detail.')
-                  : ''}
-              </p>
-            )}
-            {mixed && (
-              <p className="pv-caution">{t("Selected pages have different source sizes.")}{shrinks
-                  ? t(' Some pages are reduced to fit.')
-                  : t(' All use the same output paper.')}
-              </p>
-            )}
-            {crops && (
-              <p className="pv-caution">{t("Some content extends beyond its printable area at actual size and will be cropped in this layout.")}</p>
-            )}
+            {warnings.map(warning => <p key={warning} className="pv-caution">{t(warning)}</p>)}
           </div>
         </>
       ) : (

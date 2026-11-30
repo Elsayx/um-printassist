@@ -162,7 +162,7 @@
 .pa-app .pv-paper { border-color: #b9c2ba; box-shadow: 0 4px 12px #263b3020; }
 .pa-app :is(.pv-spec, .pv-legend p, .pv-navigation span, .pv-simplex, .pv-source-meta, .pv-output) { color: var(--muted); }
 .pa-app :is(.pv-spec span, .pv-output strong, .pv-source-meta strong) { color: var(--ink); }
-.pa-app :is(.pv-binding, .pv-binding-key, .pv-page-number, .pv-key) { background: var(--blue); }
+.pa-app :is(.pv-page-number, .pv-key) { background: var(--blue); }
 .pa-app .pv-legend { padding-bottom: 18px; }
 .pa-app .pv-navigation button:hover:enabled { background: var(--subtle); color: var(--blue); }
 .pa-app .pa-total { background: #eaf1ec; border-color: #ccdcd1; padding: 18px 20px; }
@@ -189,7 +189,7 @@
 .pa-app .job-file-ico { color: var(--blue); background: var(--subtle); border-radius: 5px; }
 .pa-app .job-chip { border-radius: 4px; font-weight: 600; }
 .pa-app :is(.job-statebox, .pb-detail dl, .pb-student-scenario) { border-radius: 5px; }
-.pa-app :is(.job-back, .job-map-link, .job-help-body a, .pb-back, .pb-statusline button, .pb-sources a) { color: var(--blue); }
+.pa-app :is(.job-back, .job-help-body a, .pb-back, .pb-statusline button, .pb-sources a) { color: var(--blue); }
 .pa-app .pb-page { padding-top: 0; color: var(--ink); }
 .pa-app .pb-header { margin-top: 0; margin-bottom: 26px; align-items: flex-end; }
 .pa-app .pb-toolbar { padding: 16px; }
@@ -226,7 +226,7 @@
   .pa-app .pa-top-tools { gap: 8px; }
   .pa-app .pa-top-inner { column-gap: 12px; }
   .pa-app .pa-top-tools {
-    display: grid; grid-template-columns: minmax(0, 1fr) 44px;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(44px, max-content);
     flex: 0 1 144px; width: 144px; min-width: 0; margin-block: 5px;
     column-gap: 4px; row-gap: 3px;
   }
@@ -234,9 +234,8 @@
   .pa-language { gap: 2px; }
   .pa-language select { max-width: 100%; width: 100%; font-size: 16px; padding-inline: 2px; }
   .pa-language > svg { display: none; }
-  .pa-app .pa-top-tools > button { min-width: 44px; }
-  .pa-app .pa-top-tools > button > span { display: none; }
-  .pa-app .pa-top-tools > button { padding-inline: 5px; }
+  .pa-app .pa-top-tools > button { min-width: 44px; min-height: 44px; padding-inline: 5px; }
+  .pa-app .pa-top-tools > button > svg { display: none; }
   .pa-app .pa-nav { gap: 0; justify-content: space-between; }
   .pa-app .pa-nav a { min-height: 48px; font-size: 13px; gap: 6px; padding: 0 3px; }
   .pa-app .pa-nav a { text-align: center; line-height: 1.35; flex: 1; justify-content: center; }
@@ -272,7 +271,7 @@
   .pa-app .pa-total > button { padding-inline: 14px; }
   .pa-app .pa-mobile-review { background: #fff; box-shadow: 0 -2px 8px #23372d08; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); gap: 12px; }
   .pa-app .pa-mobile-review > div { display: grid; gap: 0; font-size: 13px; }
-  .pa-app .pa-mobile-jump { padding: 0; min-height: 32px; justify-self: start; }
+  .pa-app .pa-mobile-jump { padding: 0; min-height: 44px; justify-self: start; }
   .pa-app .pa-mobile-review > button { min-width: 132px; min-height: 48px; }
   .pa-app .pa-footer { margin-top: 24px; min-height: 72px; gap: 10px; }
   .pa-app .pa-footer > span { font-size: 11px; }
@@ -294,4 +293,28 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .pa-app :is(button, a, input, select, summary) { transition: none; }
+}
+.pa-choice-check { flex-shrink: 0; }
+.pa-app .pa-segments input:checked + span { border-color: var(--accent, #14604f); }
+.pa-app :is(.pv-tabs button, .pv-face button, .pa-mobile-switch button, .pb-mobile-switch button, .cm-layer)[aria-pressed='true']::after {
+  content: '';
+  display: inline-block;
+  flex: none;
+  width: 0.6em;
+  height: 0.32em;
+  border-bottom: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+  transform: translateY(-0.13em) rotate(-45deg);
+}
+.pa-app .pa-mobile-switch button[aria-pressed='true']::after { margin-inline-start: 0.5em; }
+.pa-app .pa-nup .pa-segments label > span { gap: 3px; padding-inline: 2px; }
+.pa-help details + details { border-top: 1px solid var(--line); }
+.pa-help details { padding-bottom: 5px; }
+.pa-help summary { font-weight: 650; }
+.pa-help summary svg { vertical-align: middle; margin-inline: 5px; }
+
+@media (forced-colors: active) {
+  .pa-app .pa-segments input:checked + span,
+  .pa-app button[aria-pressed='true'] { border-color: Highlight; }
+  .pv-binding, .pv-legend .pv-binding-key { border-color: CanvasText; }
 }

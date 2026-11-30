@@ -10,48 +10,93 @@ import {
   ExternalLink,
   FileText,
   HelpCircle,
+  Hourglass,
   LoaderCircle,
   MapPin,
+  Printer,
   RefreshCw,
   Send,
   Unplug,
   XCircle,
 } from 'lucide-react'
-import type { Job, JobState } from './model'
+import { jobState, type Job, type JobState } from './model'
+import { settingRows } from '../print/snapshot'
 import './jobs.css'
 
 const status = {
   confirmed: {
-    label: 'Confirmed received',
-    Icon: CheckCircle2,
-    event: 'Receipt confirmed',
-    body: 'The simulated service received this job. Release at a printer is a separate step.',
+    label: 'Confirmed received', Icon: CheckCircle2, action: 'check',
+    body: 'The simulated service acknowledged receipt. Queue readiness is unknown.',
+    next: 'Check queue readiness for this job. A receipt alone does not tell you when you can release it.',
+    campus: 'Find the existing job in your campus print queue and verify its readiness there.',
+    result: 'Receipt confirmed. Queue readiness is still unknown.',
   },
   pending: {
-    label: 'Pending',
-    Icon: Clock3,
-    event: 'Request is processing',
-    body: 'The simulated service is processing the request. It hasn’t confirmed receipt for release yet.',
+    label: 'Pending', Icon: Clock3, action: 'check',
+    body: 'The simulator is waiting for a receipt. Queue readiness is unknown.',
+    next: 'Give the service time to respond. You can check this job again without submitting another copy.',
+    campus: 'Check your existing campus print queue before sending another copy.',
+    result: 'Still pending. Receipt is still awaited.',
   },
   unconfirmed: {
-    label: 'Unconfirmed',
-    Icon: Unplug,
-    event: 'Connection interrupted',
+    label: 'Unconfirmed', Icon: Unplug, action: 'check',
     body: 'The connection dropped before a receipt came back. The job may have reached the service.',
+    next: 'Check for a receipt before trying again. Resending now could create a duplicate.',
+    campus: 'Look for {name} in your campus print queue. Ask the ICTO Help Desk before sending another copy if you cannot identify it.',
+    result: 'Still unconfirmed. No receipt has arrived.',
   },
   failed: {
-    label: 'Failed',
-    Icon: XCircle,
-    event: 'Submission rejected',
-    body: 'The simulated service rejected this attempt. It is safe to retry this job once.',
+    label: 'Failed', Icon: XCircle, action: 'retry',
+    body: 'The simulated service rejected this attempt before creating a queue entry.',
+    next: 'Review the saved print settings, then request another simulated receipt for the same job.',
+    campus: 'Review the rejection and settings before trying again. Contact ICTO if the rejection repeats.',
+    result: 'The check found a rejection. No queue entry was created.',
   },
   submitting: {
-    label: 'Submitting',
-    Icon: LoaderCircle,
-    event: 'Waiting for a response',
-    body: 'Sending your settings to the simulated queue. Keep this page open to see the response.',
+    label: 'Submitting', Icon: LoaderCircle, action: 'wait',
+    body: 'The simulator is waiting for a reply to this submission attempt.',
+    next: 'The job status will update automatically when the simulated service responds.',
+    campus: 'Check your existing campus print queue before sending another copy.',
+    result: '',
   },
-} satisfies Record<JobState, object>
+  processing: {
+    label: 'Processing in queue', Icon: Hourglass, action: 'check',
+    body: 'The simulator has a receipt and is preparing the job in its queue.',
+    next: 'Wait and check this job again. You already have a receipt.',
+    campus: 'Wait for the campus queue to finish processing the existing job.',
+    result: 'Receipt confirmed. The simulated queue is processing the job.',
+  },
+  ready: {
+    label: 'Ready in simulation', Icon: Printer, action: 'printers',
+    body: 'The simulated queue is ready. Campus printer release and printing are unverified.',
+    next: 'Browse campus printer locations and follow the official release guide for a real job.',
+    campus: 'Follow the ICTO release guide at a suitable printer. Check its availability and compatibility on campus.',
+    result: 'The simulated queue is ready.',
+  },
+} as const
+
+const receiptLabels = {
+  awaiting: 'Awaiting receipt', confirmed: 'Confirmed received',
+  unconfirmed: 'Unconfirmed', rejected: 'Rejected',
+} as const
+const queueLabels = {
+  unknown: 'Unknown', 'not-created': 'No queue entry',
+  processing: 'Processing in queue', ready: 'Ready in simulation',
+} as const
+
+export function JobStatusHelp() {
+  const states = ['pending', 'unconfirmed', 'confirmed', 'processing', 'ready', 'failed'] as const
+  return (
+    <ul className="job-status-legend">
+      {states.map(state => (
+        <li key={state}>
+          <StateLabel state={state} />
+          <p>{t(status[state].body)}</p>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 function Time({ value, short = false }: { value: number; short?: boolean }) {
   return (
@@ -78,9 +123,11 @@ export interface JobsProps {
   onCheck: (id: string) => void
   onRetry: (id: string) => void
   onWorkspace: () => void
+  onPrinters: (id: string) => void
+  onHelp: () => void
 }
 
-function RecoveryHelp({ job }: { job: Job }) {
+function RecoveryHelp({ job, onHelp }: { job: Job; onHelp: () => void }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="job-help">
@@ -101,8 +148,12 @@ function RecoveryHelp({ job }: { job: Job }) {
       </button>
       {open && (
         <div id="job-recovery-help" className="job-help-body">
-          <p>{t("For a real campus job, check your printing queue for")}{' '}
-            <strong>{job.name}</strong>{t(". If you still can’t identify it, ask the ICTO Help Desk before sending another copy.")}</p>
+          <strong>{t('For a real campus job')}</strong>
+          <p>{t(status[jobState(job)].campus, { name: job.name })}</p>
+          <button type="button" className="pa-small-link" onClick={event => {
+            event.currentTarget.focus({ preventScroll: true })
+            onHelp()
+          }}>{t('Job status help')}</button>
           <a
             href="https://icto.um.edu.mo/printing/follow-you-student-printing/"
             target="_blank"
@@ -118,126 +169,93 @@ function RecoveryHelp({ job }: { job: Job }) {
 }
 
 function JobDetail({
-  job,
-  heading,
-  onSelect,
-  onCheck,
-  onRetry,
-  onWorkspace,
-}: Pick<JobsProps, 'onSelect' | 'onCheck' | 'onRetry' | 'onWorkspace'> & {
+  job, heading, onSelect, onCheck, onRetry, onWorkspace, onPrinters, onHelp,
+}: Omit<JobsProps, 'jobs' | 'selected'> & {
   job: Job
   heading: RefObject<HTMLHeadingElement | null>
 }) {
-  const { Icon, label, event, body } = status[job.state]
-  const recheckable = job.state === 'unconfirmed' || job.state === 'pending'
+  const state = jobState(job)
+  const { Icon, label, body, action, next, result } = status[state]
+  const checking = job.activity?.kind === 'check'
+  const primary = checking ? t('Checking existing job…')
+    : action === 'check' ? t('Check again')
+    : action === 'retry' ? t('Request mock receipt again')
+    : action === 'printers' ? t('Browse campus printers')
+    : t('Waiting for a response')
+  const ActionIcon = checking || action === 'wait' ? LoaderCircle
+    : action === 'retry' ? Send : action === 'printers' ? MapPin : RefreshCw
   return (
     <>
       <button type="button" className="job-back" onClick={() => onSelect(null)}>
-        <ArrowLeft size={17} aria-hidden="true" />{t("All print jobs")}</button>
-      <div className="job-heading">
-        <h1 ref={heading} tabIndex={-1} id="job-title">{t("Job details")}</h1>
-      </div>
+        <ArrowLeft size={17} aria-hidden="true" />{t('All print jobs')}
+      </button>
       <div className="job-detail-grid">
         <article className="job-card">
           <header className="job-file">
-            <span className="job-file-ico">
-              <FileText size={23} aria-hidden="true" />
-            </span>
+            <span className="job-file-ico"><FileText size={23} aria-hidden="true" /></span>
             <div>
-              <h2>{job.name}</h2>
+              <h1 ref={heading} tabIndex={-1} id="job-title">{job.name}</h1>
               <span className="job-id">{job.id}</span>
             </div>
           </header>
           <div className="job-card-body">
-            <div className={'job-statebox job-tone-' + job.state}>
+            <div className={'job-statebox job-tone-' + state}>
               <Icon size={22} aria-hidden="true" />
-              <div role="status">
-                <h3>{t(label)}</h3>
-                <p>{t(body)}</p>
-              </div>
+              <div><h2>{t(label)}</h2><p>{t(body)}</p></div>
             </div>
             <dl className="job-facts">
-              <div>
-                <dt>{t("Submission attempt")}</dt>
-                <dd>
-                  <Time value={job.submittedAt} />
-                </dd>
-              </div>
-              <div>
-                <dt>{t("Last known event")}</dt>
-                <dd>
-                  {t(event)} · <Time value={job.eventAt} short />
-                </dd>
-              </div>
-              <div>
-                <dt>{t("Print settings")}</dt>
-                <dd>{translateSummary(job.summary)}</dd>
-              </div>
+              <div><dt>{t('Service receipt')}</dt><dd>{t(receiptLabels[job.evidence.receipt])}</dd></div>
+              <div><dt>{t('Queue readiness')}</dt><dd>{t(queueLabels[job.evidence.queue])}</dd></div>
+              <div><dt>{t('Release and printing')}</dt><dd>{t('Unverified')}</dd></div>
             </dl>
+            <p className="job-evidence-note">{t('Job evidence is simulated.')}</p>
+            {job.previousId && <dl className="job-facts">
+              <div>
+                <dt>{t('Earlier job for this document')}</dt>
+                <dd><a href={'#jobs/' + job.previousId}>{job.previousId}</a></dd>
+              </div>
+            </dl>}
           </div>
         </article>
-        <section className="job-card job-next" aria-label={t("Next steps")}>
-          <h2>{t("Next steps")}</h2>
-          {recheckable && (
-            <>
-              <p>
-                {job.state === 'unconfirmed'
-                  ? t('Check for a receipt before trying again. Resending now could create a duplicate.')
-                  : t('Give the service time to respond. You can check this job again without submitting another copy.')}
-              </p>
-              <button
-                type="button"
-                className="job-primary"
-                onClick={() => onCheck(job.id)}
-              >
-                <RefreshCw size={17} aria-hidden="true" />{t("Check again")}</button>
-              <p
-                role="status"
-                aria-atomic="true"
-                className="job-check-feedback"
-              >
-                {job.checkedAt !== null && (
-                  <>{t("Check ")}{job.checks} · <Time value={job.checkedAt} short />.{' '}
-                    {job.state === 'unconfirmed'
-                      ? t('Still unconfirmed. No receipt has arrived.')
-                      : t('Still pending. No release confirmation yet.')}
-                  </>
-                )}
-              </p>
-              <RecoveryHelp job={job} />
-            </>
-          )}
-          {job.state === 'confirmed' && (
-            <>
-              <p>{t("In a real Follow-You queue, you would identify the document at a printer and release it there. This simulation ends at receipt and sends nothing to a printer.")}</p>
-              <button
-                type="button"
-                className="job-primary"
-                onClick={onWorkspace}
-              >{t("Back to workspace")}<ArrowRight size={17} aria-hidden="true" />
-              </button>
-              <a className="job-map-link" href="#printers">
-                <MapPin size={16} aria-hidden="true" />{t("Browse campus printers")}</a>
-            </>
-          )}
-          {job.state === 'failed' && (
-            <>
-              <p>{t("Retry this failed attempt to request a new simulated receipt for the same job ID.")}</p>
-              <button
-                type="button"
-                className="job-primary"
-                onClick={() => {
-                  heading.current?.focus()
-                  onRetry(job.id)
-                }}
-              >
-                <Send size={17} aria-hidden="true" />{t("Retry submission")}</button>
-            </>
-          )}
-          {job.state === 'submitting' && (
-            <p>{t("The job status will update automatically when the simulated service responds.")}</p>
-          )}
+        <section className="job-card job-next" aria-label={t('Next steps')}>
+          <h2>{t('Next steps')}</h2>
+          <p>{t(next)}</p>
+          <button type="button" className="job-primary" aria-disabled={checking || action === 'wait'}
+            onKeyDown={event => {
+              if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
+            }}
+            onClick={() => {
+              if (checking) return
+              if (action === 'check') onCheck(job.id)
+              if (action === 'retry') onRetry(job.id)
+              if (action === 'printers') onPrinters(job.id)
+            }}>
+            <ActionIcon size={17} aria-hidden="true" />{primary}
+          </button>
+          <p role="status" aria-atomic="true" className="job-check-feedback">
+            {checking ? t('Checking existing job…') : job.checkedAt !== null ? (
+              <>{t('Check {count}', { count: job.checks })} · <Time value={job.checkedAt} short />. {t(result)}</>
+            ) : <span className="job-sr">{action === 'wait' ? t('Waiting for a response') : t(label)}</span>}
+          </p>
+          <RecoveryHelp job={job} onHelp={onHelp} />
+          <button type="button" className="job-back" onClick={onWorkspace}>
+            {t('Back to workspace')}<ArrowRight size={16} aria-hidden="true" />
+          </button>
         </section>
+        <details className="job-card job-settings">
+          <summary>{t('Job history and settings')}</summary>
+          <dl className="job-facts">
+            <div><dt>{t('Submission attempt')}</dt><dd>{job.attempt} · <Time value={job.attemptAt} /></dd></div>
+            <div><dt>{t('Evidence last changed')}</dt><dd><Time value={job.eventAt} /></dd></div>
+            {job.legacySummary && <div><dt>{t('Print settings')}</dt><dd>{translateSummary(job.legacySummary)}</dd></div>}
+            {job.snapshot && <>
+              {settingRows(job.snapshot).map(([key, value]) => (
+                <div key={key}><dt>{key}</dt><dd>{value}</dd></div>
+              ))}
+              <div><dt>{t('Estimated output')}</dt><dd>{countLabel(job.snapshot.sheetsPerCopy * job.snapshot.copies, 'physical sheet')}</dd></div>
+            </>}
+          </dl>
+        </details>
       </div>
     </>
   )
@@ -250,6 +268,8 @@ export default function Jobs({
   onCheck,
   onRetry,
   onWorkspace,
+  onPrinters,
+  onHelp,
 }: JobsProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const previous = useRef<string | null>(null)
@@ -278,6 +298,8 @@ export default function Jobs({
           onRetry={onRetry}
           onSelect={onSelect}
           onWorkspace={onWorkspace}
+          onPrinters={onPrinters}
+          onHelp={onHelp}
         />
       ) : selected ? (
         <>
@@ -329,7 +351,7 @@ export default function Jobs({
                         <Time value={entry.submittedAt} />
                       </span>
                     </span>
-                    <StateLabel state={entry.state} />
+                    <StateLabel state={jobState(entry)} />
                     <ChevronRight
                       size={18}
                       aria-hidden="true"

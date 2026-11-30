@@ -160,3 +160,33 @@ browser when their freeze occurred.
 
 After these fixes: **30 browser tests passed**, **24 unit tests passed**, and the
 TypeScript/Vite production build passed. All browser tests ran with one worker.
+
+## Refinement verification
+
+The 1 December 2026 build separates simulated service receipt, queue readiness,
+and release or printing. The T1 handout produced 12 source pages across three
+printed sides and two physical sheets, with a blank second back. The standard
+T2 recheck kept DEMO-1042 unconfirmed and retained its identity. The alternate
+fixtures exercised processing, ready, rejected, and unknown queue evidence.
+
+| Check | Result |
+| --- | --- |
+| `npm ci --offline` | Installed 82 packages from the lockfile in a clean temporary directory. |
+| `npm test` | 30 unit tests passed. |
+| `npm run build` | TypeScript and the Vite production build passed. |
+| `node scripts/check-translations.mjs` | 504 catalogue entries with all static UI messages covered. |
+| `npm run test:browser` | 38 Chrome tests passed against the production preview at `/um-printassist/`. The 11 task tests also passed in Edge. |
+
+The browser suite exercised 320 CSS px reflow and ran axe checks on all job
+outcomes and the help dialog in English, Traditional Chinese and Portuguese.
+Manual Chrome checks covered keyboard focus in forced colors, color-vision
+emulations, and numeric map labels with heat switched off. The main recovery
+button measured 7.06:1 text contrast in its normal state.
+
+Reference captures show the [T1 sheet preview](refinement/sheet-preview.png),
+[mobile T2 recovery](refinement/unconfirmed-job-mobile.png), and the campus
+heatmap in [color](refinement/campus-heatmap.png) and
+[grayscale](refinement/campus-heatmap-grayscale.png).
+
+Firefox, WebKit, physical-device testing, Docker or LAN deployment and
+participant sessions remain pending. The checks here are engineering evidence.

@@ -13,10 +13,10 @@ export interface DocumentPage {
 }
 
 export interface SourceDocument {
+  source: string
   name: string
   kind: 'pdf' | 'image'
   pages: DocumentPage[]
-  warnings: string[]
   pixelSize?: { width: number; height: number }
 }
 
@@ -51,16 +51,9 @@ function makeCanvas(width: number, height: number) {
   return { canvas, context }
 }
 
-function sizeChanged(page: DocumentPage, first: DocumentPage) {
-  return (
-    Math.abs(page.widthMm - first.widthMm) > 1 ||
-    Math.abs(page.heightMm - first.heightMm) > 1
-  )
-}
-
 class PreviewError extends Error {}
 
-async function readPdf(file: File): Promise<SourceDocument> {
+async function readPdf(file: File): Promise<Omit<SourceDocument, 'source'>> {
   const assetRoot = assetUrl('pdfjs-assets/')
   const loading = getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
@@ -119,12 +112,7 @@ async function readPdf(file: File): Promise<SourceDocument> {
         page.cleanup()
       }
     }
-    const warnings = pages.some((page) => sizeChanged(page, pages[0]))
-      ? [
-          'The source contains different page sizes or orientations. A single output paper size may scale pages differently.',
-        ]
-      : []
-    return { name: file.name, kind: 'pdf', pages, warnings }
+    return { name: file.name, kind: 'pdf', pages }
   } catch (error) {
     if (error instanceof PreviewError) throw error
     if (error instanceof Error && error.name === 'PasswordException') {
@@ -172,7 +160,7 @@ function imageDimensions(data: DataView, png: boolean) {
   )
 }
 
-async function readImage(file: File, png: boolean): Promise<SourceDocument> {
+async function readImage(file: File, png: boolean): Promise<Omit<SourceDocument, 'source'>> {
   const dimensions = imageDimensions(
     new DataView(await file.arrayBuffer()),
     png,
@@ -206,13 +194,9 @@ async function readImage(file: File, png: boolean): Promise<SourceDocument> {
       context.fillStyle = '#fff'
       context.fillRect(0, 0, canvas.width, canvas.height)
       context.drawImage(image, 0, 0, canvas.width, canvas.height)
-      const warnings = [
-        `Image: ${width} × ${height} px. Physical size assumes 96 pixels per inch; actual print quality may vary.`,
-      ]
       return {
         name: file.name,
         kind: 'image',
-        warnings,
         pixelSize: { width, height },
         pages: [
           {
@@ -228,6 +212,25 @@ async function readImage(file: File, png: boolean): Promise<SourceDocument> {
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+async function sourceFingerprint(file: File) {
+  const bytes = await file.arrayBuffer()
+  const hex = (n: number, digits: number) => (n >>> 0).toString(16).padStart(digits, '0')
+  if (globalThis.crypto?.subtle) {
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
+    return 'sha256:' + Array.from(new Uint8Array(digest), byte => hex(byte, 2)).join('')
+  }
+  // Plain HTTP on the LAN has no SubtleCrypto. This fingerprint is only for
+  // accidental duplicate detection within the current tab, never authentication.
+  let forward = 2166136261
+  let backward = 2166136261
+  const data = new Uint8Array(bytes)
+  for (let i = 0; i < data.length; i++) {
+    forward = Math.imul(forward ^ data[i], 16777619)
+    backward = Math.imul(backward ^ data[data.length - 1 - i], 16777619)
+  }
+  return 'local:' + hex(forward, 8) + hex(backward, 8) + ':' + file.size
 }
 
 export async function loadFile(file: File): Promise<SourceDocument> {
@@ -259,7 +262,7 @@ export async function loadFile(file: File): Promise<SourceDocument> {
     extension === 'pdf' &&
     new TextDecoder('ascii').decode(head).includes('%PDF-')
   )
-    return readPdf(file)
+    return { ...await readPdf(file), source: await sourceFingerprint(file) }
   const isPng = extension === 'png'
   const signature = isPng
     ? [137, 80, 78, 71, 13, 10, 26, 10]
@@ -268,7 +271,7 @@ export async function loadFile(file: File): Promise<SourceDocument> {
     extension !== 'pdf' &&
     signature.every((byte, index) => head[index] === byte)
   )
-    return readImage(file, isPng)
+    return { ...await readImage(file, isPng), source: await sourceFingerprint(file) }
   throw new Error(
     'The file contents do not match its extension. Re-export the original as a PDF, JPEG or PNG.',
   )
